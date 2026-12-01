@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Agent Knowledge Base Lab</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="style.css">
+  <style>
+    /* page-specific additions, built only from the style-kit tokens */
+    section[id] { scroll-margin-top: 1.5rem; }
+    .stats { display: grid; gap: 1.5rem 3rem; grid-template-columns: repeat(2, 1fr); margin: 2rem 0 0; }
+    @media (min-width: 48rem) { .stats { grid-template-columns: repeat(4, 1fr); } }
+    .stat .n { font-size: 2.25rem; line-height: 1.11; font-weight: 600; letter-spacing: -.025em; }
+    .stat .l { font-size: .875rem; color: var(--muted); margin-top: .25rem; }
+    .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+    td.num, th.num { text-align: right; padding-right: 1rem; }
+    tr.best td { color: var(--foreground); }
+    td .best { color: var(--accent); font-weight: 600; }
+    .bar { display: block; height: 6px; border-radius: 999px; background: var(--card); border: 1px solid var(--border); min-width: 6rem; }
+    .bar i { display: block; height: 100%; border-radius: 999px; background: var(--muted); }
+    .bar i.top { background: var(--accent); }
+    .muted { color: var(--muted); }
+    .small { font-size: .875rem; }
+    .tiny { font-size: .75rem; }
+    .toolbar { display: flex; flex-wrap: wrap; gap: 1rem; align-items: flex-end; margin: 1.5rem 0 1rem; }
+    .toolbar .field { margin: 0; min-width: 9rem; }
+    .toolbar .field.grow { flex: 1 1 14rem; }
+    .graphwrap { display: grid; gap: 1.5rem; }
+    @media (min-width: 64rem) { .graphwrap { grid-template-columns: 3fr 1fr; } }
+    #net { height: 34rem; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--background); }
+    #panel { font-size: .875rem; max-height: 34rem; overflow-y: auto; }
+    #panel h3 { margin-top: 0; font-size: 1rem; }
+    #panel li { margin-bottom: .6rem; line-height: 1.4; }
+    #panel q { color: var(--muted); }
+    button.pill { background: none; color: inherit; font: inherit; font-size: .875rem; cursor: pointer; }
+    button.pill[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+    .swatch { display: inline-block; width: .6rem; height: .6rem; margin-right: .4rem; border-radius: 50%; vertical-align: baseline; }
+    .legendrow { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1rem 0 0; }
+    .ans { max-width: 38rem; font-size: .875rem; color: var(--muted); white-space: pre-wrap; }
+    .score { font-weight: 600; }
+    .conflict { border-left: 2px solid var(--border); padding-left: 1rem; margin: .75rem 0; font-size: .875rem; }
+    .conflict.true { border-left-color: var(--accent); }
+    .side .sticky a { text-decoration: none; color: var(--muted); }
+    .side .sticky a:hover { color: var(--foreground); }
+    article h2 { font-size: 1.5rem; margin-top: 3rem; }
+    article h2:first-child { margin-top: 0; }
+    article { font-size: 1rem !important; line-height: 1.7 !important; }
+  </style>
+</head>
+<body>
+  <header class="top">
+    <nav aria-label="Primary">
+      <a href="#overview" data-nav="overview" aria-current="page">Overview</a>
+      <a href="#benchmark" data-nav="benchmark">Benchmark</a>
+      <a href="#graph" data-nav="graph">Graph</a>
+      <a href="#questions" data-nav="questions">Questions</a>
+      <a href="#analysis" data-nav="analysis">Analysis</a>
+    </nav>
+    <span class="meta">Day 17 · Track 3</span>
+  </header>
+
+  <main class="wide">
+    <!-- ───────────── Overview ───────────── -->
+    <section id="overview">
+      <div class="headrow">
+        <h1 class="page-h">Agent Knowledge Base: six ways to give one LLM its knowledge</h1>
+        <p class="legend"><span><i class="dot recent"></i>measured on this repo</span></p>
+      </div>
+      <p class="page-sub">Flat RAG, agentic RAG, a compiled wiki and a knowledge graph, all measured on the same 25 questions about the Graph Nexus docs (110 pages, fictional SDK). Every number below comes from <code>out/benchmark.md</code> and this repo's own runs.</p>
+      <p class="meta" id="meta-line"></p>
+      <div class="stats" id="stats"></div>
+
+      <h2 class="sec-h">The six systems</h2>
+      <div class="blocks" id="system-cards" style="margin-top:2rem"></div>
+    </section>
+
+    <!-- ───────────── Benchmark ───────────── -->
+    <section id="benchmark">
+      <h2 class="sec-h">Benchmark</h2>
+      <p class="page-sub" style="margin-top:.75rem">Judge and generator are both gpt-4o, so scores are relative. 25 questions, one run, no errors.</p>
+
+      <h3 class="sub">Main table</h3>
+      <div class="scroll"><table id="main-table"></table></div>
+
+      <h3 class="sub">Accuracy</h3>
+      <div class="scroll"><table id="acc-bars"></table></div>
+
+      <h3 class="sub">Accuracy by question type</h3>
+      <div class="scroll"><table id="type-table"></table></div>
+      <p class="hint">Cells show the share of the maximum score. n is the number of questions of that type; with n = 1 or 2 a single answer moves the cell by 50 points or more.</p>
+
+      <div class="groups">
+        <div>
+          <h3 class="sub">Indexing cost (one-off)</h3>
+          <div class="scroll"><table id="index-table"></table></div>
+          <p class="hint" id="breakeven"></p>
+        </div>
+        <div>
+          <h3 class="sub">Graph before and after the seed filter</h3>
+          <div class="scroll"><table id="v1-table"></table></div>
+          <p class="hint">The first run seeded GraphRAG from generic entity words such as "export" and "nexus". Skipping labels whose node degree exceeds <code>HUB_DEGREE</code> raised graph recall from 72% to 93%. It was tuned after seeing these results, so treat graph as slightly fitted to this question set.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ───────────── Graph ───────────── -->
+    <section id="graph">
+      <h2 class="sec-h">Knowledge graph</h2>
+      <p class="page-sub" style="margin-top:.75rem" id="graph-sub"></p>
+
+      <div class="toolbar">
+        <div class="field grow"><label for="q-entity">Entity</label>
+          <input id="q-entity" list="entities" placeholder="Search an entity, e.g. PDF export, map mode, chart.layout" autocomplete="off">
+          <datalist id="entities"></datalist></div>
+        <div class="field"><label for="q-hops">Hops</label>
+          <select id="q-hops"><option>1</option><option selected>2</option><option>3</option></select></div>
+        <div class="field"><label for="q-rel">Relation</label><select id="q-rel"></select></div>
+        <div class="field"><label for="q-trace">GraphRAG trace for a question</label><select id="q-trace"></select></div>
+      </div>
+      <div class="pills2" id="presets" aria-label="Presets"></div>
+
+      <div class="graphwrap" style="margin-top:1.25rem">
+        <div><div id="net" role="img" aria-label="Interactive knowledge graph"></div>
+          <p class="hint" id="net-status"></p>
+          <div class="legendrow" id="net-legend"></div></div>
+        <aside id="panel"><p class="side-label">Details</p><p class="muted">Click a node to see its semantic edges, or an edge to read the quote it was extracted from. Scroll to zoom, drag to pan.</p></aside>
+      </div>
+
+      <div class="groups" style="margin-top:2rem">
+        <div><h3 class="sub">Edges by relation</h3><div class="scroll"><table id="rel-table"></table></div></div>
+        <div><h3 class="sub">Nodes by type, edges by layer</h3><div class="scroll"><table id="type-nodes"></table></div></div>
+      </div>
+    </section>
+
+    <!-- ───────────── Questions ───────────── -->
+    <section id="questions">
+      <h2 class="sec-h">Question explorer</h2>
+      <p class="page-sub" style="margin-top:.75rem">Every answer from every system, with the judge's score and reason.</p>
+      <div class="toolbar">
+        <div class="field grow"><label for="q-pick">Question</label><select id="q-pick"></select></div>
+        <div class="field"><label for="q-type">Type</label><select id="q-type"></select></div>
+      </div>
+      <div id="q-detail"></div>
+    </section>
+
+    <!-- ───────────── Analysis ───────────── -->
+    <section id="analysis">
+      <h2 class="sec-h">Analysis</h2>
+      <div class="cols" style="margin-top:2rem">
+        <article>
+          <h2 id="a-corpus">Corpus and chunking</h2>
+          <p>110 pages in 11 sections; the biggest are <code>timeline-js</code> (24) and <code>timeline-react</code> (21). The longest page is <code>graph-nexus-timeline-js-api</code> (41,246 characters) and the shortest is <code>examples-teammessages</code> (105). <strong>16 near-duplicate page pairs</strong> (5-word shingle Jaccard ≥ 0.5, across sections) mostly mirror the React and plain-JS Timeline docs. They put the same content into the top-k twice. The most common symbols are <code>Chart.load</code> (12 pages), <code>Chart.layout</code> (10) and <code>Chart.foreground</code> (8).</p>
+          <p>Heading chunks (808, median 386 characters) beat fixed 1200-character windows (499 chunks) only slightly on gold-page recall at top-6: <strong>0.935 vs 0.920</strong>. Only q11 differs (fixed 0.67, heading 1.0). The breadcrumb ("PDF Export &gt; Dependencies") puts the page and section name into the chunk text, so a small chunk still matches the question's keywords. Splitting <code>GraphNexus.webGLSupport()</code> into <code>graphnexus</code>, <code>web</code>, <code>gl</code>, <code>support</code> lets a plain-English "WebGL support" question hit the camelCase API name.</p>
+
+          <h2 id="a-agentic">Agentic loop</h2>
+          <p>The judge (gpt-4o-mini) parses with a safe fallback: invalid JSON, an unknown action, an empty argument or <code>sufficient=true</code> all become <code>answer</code>. The loop stops on three conditions: judged sufficient, the action added nothing new, or the step budget ran out. Of 25 questions, 19 stopped at step 1, 4 at step 2 and 2 at step 3. <strong>No question used <code>follow_links</code> or <code>open_page</code></strong>; the judge always chose <code>search</code>.</p>
+          <p>q24 (a licence price the docs do not state) searched three times and the last search found nothing new, so the loop stopped with <code>sufficient=False</code> and the generator abstained correctly. Against flat, agentic used 2.3 LLM calls instead of 1.0, 1,991 input tokens instead of 1,000, and 2.85 s instead of 1.30 s. Cost per question was still lower ($0.00268 vs $0.00311) because the judge runs on the cheap model and each search returns only 4 chunks.</p>
+
+          <h2 id="a-wiki">Compiled wiki and the PDF contradiction</h2>
+          <p>The wiki build made 132 calls ($0.33, 472 s) and removed 16 duplicate pages from the facts. The compiler's lint file holds 18 <code>CONFLICT</code> lines. The PDF one is real and I checked it on the source pages: <code>graph-nexus-features-pdf-export</code> says the PDF writer is built in and needs nothing installed; <code>graph-nexus-about-security</code> (line 27) says PDF export "requires importing PDFKit and optionally SVG-to-PDFKit"; <code>graph-nexus-integrations-third-party-libraries</code> (line 25) says "PDF export uses PDFKit". Several other lint lines are false alarms (for example "font icons vs SVG" is a trade-off, not a contradiction), and the lint line cited the wrong slug for the first claim, so a person has to confirm each one.</p>
+          <p>Despite finding the conflict, the wiki system scored only <strong>68%</strong>. The summaries dropped details: for q01 and q21 the right page was in context (recall 1.0), yet the answer was "The documentation does not cover this".</p>
+
+          <h2 id="a-graph">Knowledge graph and GraphRAG</h2>
+          <p>1,211 nodes and 4,447 edges: 1,242 deterministic, 1,030 from the LLM and 2,175 derived. The model proposed 1,086 triples; <strong>53 (4.9%) were rejected for a relation outside the ontology and 3 (0.3%) for evidence not on the page</strong>. The evidence check is lenient (70% word overlap), which is why so few fail. It does not check direction: <code>Chart.export -[PART_OF]-&gt; PDF export</code> appears on three pages and is backwards, because PDF export is a mode of <code>chart.export</code>. Useful triples include <code>PDF export -[REQUIRES]-&gt; PDFKit</code> from the security page, which puts q11's contradiction on the graph itself.</p>
+          <p>On q11 the graph still scored 0.5. Before the seed fix its seeds included <code>require</code>, <code>export</code> and <code>nexus</code>, and the 2-hop walk (294 nodes) surfaced unrelated pages such as <code>loading-data</code> and <code>accessibility</code>. After the fix, <code>nexus</code> is gone but <code>require</code> and <code>export</code> still seed the walk (211 nodes), and the answer still misses <code>third-party-libraries</code> (recall 0.67; flat's top-6 had all three). The hub cut-off matters: without it q11 grows from 211 to 481 nodes, q18 from 126 to 464 and q01 from 75 to 357, so it keeps the context small. The 316 co-occurrence <code>SIMILAR_TO</code> edges were built but not used, because I did not measure their precision.</p>
+
+          <h2 id="a-bench">What the benchmark says</h2>
+          <p><strong>Retrieval is worth it.</strong> Closed-book gets 22% on a fictional SDK, so everything above that comes from the context. <strong>Agentic is the most accurate (94%)</strong> and cheaper per question than flat, at the price of latency. Flat (90%) and graph (90%) tie, hybrid reaches 92%, and wiki trails at 68%.</p>
+          <p><strong>Recall does not explain accuracy.</strong> Wiki has 95% recall and 68% accuracy; flat q02 has recall 1.0 and scored 0.5 because the judge penalised extra scenarios. Graph q18 had recall 0 and scored 0. On the 8 questions of type multi-hop, cross-component and conflict, the scores were agentic 94%, flat 88%, hybrid 88%, graph 81%. Graph and hybrid did <em>not</em> beat flat by 15 points, so the graph-wins bonus condition is not met.</p>
+          <p><strong>Conflict (q11) is unsolved.</strong> All six systems scored 0.5: each picked the PDFKit side without flagging the contradiction, even though the wiki had it in its lint and the graph had both triples. This is one question, so it is an anecdote rather than a result.</p>
+          <p><strong>Break-even.</strong> The wiki saves $0.00036 per question versus flat, so its $0.33 index pays back after about 930 questions, but it is 22 points less accurate, so that saving is not worth taking. The graph costs <em>more</em> per question ($0.0066 vs $0.0031, because its context is 2.4k tokens) so it never breaks even on cost; its $0.96 index only makes sense if quality gains offset it, and here they did not.</p>
+          <p><strong>Hand-checking 5 judge verdicts.</strong> I agreed with 3: flat q11 (0.5, picked one side), wiki q01 (0, wrong refusal), graph q18 (0, missing the six-month notice and citing the wrong page). I disagreed with 2: flat q02 got 0.5 although it gave <code>GraphNexus.mode("canvas")</code> and "before creating the chart", and agentic q19 got 0.5 although it gave the cause, the wildcard import and the old <code>graph-nexus.d.ts</code> fallback. The judge is stricter on answers that add detail, which hurts the longer answers, and a judge that shares a model with the generator may favour its own style.</p>
+
+          <h2 id="a-limits">Limits</h2>
+          <p>Twenty-five questions, one run per system, no variance estimate. The conflict type has n = 1 and aggregation n = 2. The graph's seed filter was added after looking at results. The judge and the generator are the same model. Prices are OpenAI list prices for gpt-4o and gpt-4o-mini at the time of the run.</p>
+
+          <h2 id="a-reco">Recommendation</h2>
+          <p>For a real company SDK I would start with <strong>flat RAG over heading chunks</strong> and add the <strong>agentic loop</strong> for multi-part questions, accepting about 1.5 s more latency for four more points of accuracy. The wiki and the graph cost an index and did not win on these 25 questions. A compiled-wiki lint pass is still useful as a separate job that flags contradictions for a person to review, and the graph is worth building only when questions need typed relations across pages.</p>
+        </article>
+        <aside class="side"><div class="sticky">
+          <nav aria-label="On this page"><p class="side-label">On this page</p>
+            <div class="toc"><div class="track" aria-hidden="true"><div class="ind" id="toc-ind" style="top:0;height:1.6rem"></div></div>
+              <ul id="toc">
+                <li><a href="#a-corpus">Corpus and chunking</a></li>
+                <li><a href="#a-agentic">Agentic loop</a></li>
+                <li><a href="#a-wiki">Wiki and the PDF conflict</a></li>
+                <li><a href="#a-graph">Graph and GraphRAG</a></li>
+                <li><a href="#a-bench">What the benchmark says</a></li>
+                <li><a href="#a-limits">Limits</a></li>
+                <li><a href="#a-reco">Recommendation</a></li>
+              </ul></div></nav>
+          <section><p class="side-label">Key takeaways</p>
+            <ul><li>Agentic 94% · flat 90% · graph 90% · hybrid 92% · wiki 68%.</li>
+              <li>Recall does not predict accuracy.</li>
+              <li>No system flagged the PDF contradiction (q11).</li>
+              <li>Graph costs 2× flat per question.</li></ul></section>
+          <section><p class="side-label">Wiki conflict lint</p><div id="lint-side"></div></section>
+        </div></aside>
+      </div>
+
+      <h3 class="sub" style="margin-top:3rem">Conflict lines from the wiki compiler</h3>
+      <p class="hint">Verified against the source pages: only the PDF dependency lines (marked). The others are unverified.</p>
+      <div id="lint"></div>
+    </section>
+  </main>
+
+  <footer>
+    <div>Dong Huu Nguyen Khoa · 2A202604000</div>
+    <div class="row"><a href="../REPORT.md">REPORT.md</a><a href="../out/benchmark.md">out/benchmark.md</a><a href="../Rubric.md">Rubric</a></div>
+  </footer>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/vis-network/9.1.9/standalone/umd/vis-network.min.js"></script>
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

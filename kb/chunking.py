@@ -45,8 +45,55 @@ def heading_chunks(page: dict, max_chars: int = 2000) -> list[dict]:
         most ~max_chars, each piece keeping the same breadcrumb.
       * Chunk text = breadcrumb + "\\n\\n" + body. Use _chunk() to build the dict.
     """
-    # Part 2 — TODO: walk the lines, track the heading path, flush a chunk per section
-    raise NotImplementedError("TODO(Part 2): walk the lines, track the heading path, flush a chunk per section")
+    title = page["title"]
+    out: list[dict] = []
+    path: list[tuple[int, str]] = []
+    buf: list[str] = []
+    in_code = False
+
+    def flush() -> None:
+        body = "\n".join(buf).strip()
+        if not body:
+            return
+        crumb = " > ".join([title] + [t for _, t in path])
+        for piece in _split_long(body, max_chars):
+            out.append(_chunk(page, len(out), crumb, f"{crumb}\n\n{piece}"))
+
+    for line in page["markdown"].splitlines():
+        if _FENCE.match(line):
+            in_code = not in_code
+            buf.append(line)
+            continue
+        m = None if in_code else _HEADING.match(line)
+        if not m:
+            buf.append(line)
+            continue
+        level, text = len(m.group(1)), m.group(2).strip()
+        flush()
+        buf = []
+        if level == 1:          # the H1 is the page title
+            continue
+        while path and path[-1][0] >= level:
+            path.pop()
+        path.append((level, text))
+    flush()
+    return out
+
+
+def _split_long(body: str, max_chars: int) -> list[str]:
+    """Split on blank lines into pieces of at most ~max_chars (a single paragraph may exceed it)."""
+    if len(body) <= max_chars:
+        return [body]
+    pieces, cur = [], ""
+    for para in re.split(r"\n\s*\n", body):
+        if cur and len(cur) + len(para) + 2 > max_chars:
+            pieces.append(cur)
+            cur = para
+        else:
+            cur = f"{cur}\n\n{para}" if cur else para
+    if cur:
+        pieces.append(cur)
+    return pieces
 
 
 def _chunk(page: dict, i: int, breadcrumb: str, text: str) -> dict:
